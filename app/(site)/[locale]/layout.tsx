@@ -27,6 +27,7 @@ import { getGlobalSettings, constructMetadata, getSchemaData } from '@/lib/metad
 import JsonLd from '@/components/seo/JsonLd';
 import { getDictionary } from '@/lib/get-dictionary';
 import ScrollReleaser from '@/components/ui/ScrollReleaser';
+import CrmClickTracker from '@/components/analytics/CrmClickTracker';
 import { TranslationProvider } from '@/components/providers/TranslationProvider';
 import { ModalRegistryProvider } from '@/components/providers/ModalRegistryContext';
 
@@ -78,6 +79,7 @@ export default async function RootLayout({
         <TranslationProvider>
           <ModalRegistryProvider>
             <ScrollReleaser />
+            <CrmClickTracker locale={locale} />
             <Header settings={settings} dict={dict} />
             <MobileNav settings={settings} dict={dict} />
             {children}

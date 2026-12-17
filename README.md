@@ -20,6 +20,33 @@ You can start editing the page by modifying `app/page.tsx`. The page auto-update
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
+## REALVILLA CRM connection
+
+The site sends every form and every WhatsApp, phone or email click to the REALVILLA CRM.
+The emails to the team keep working exactly as before; the CRM call runs after the
+response (`after()` from `next/server`), so a visitor never waits on it and a CRM
+problem never stops a form.
+
+Set these on the server (Vercel project settings, or `.env.local` when running locally):
+
+| Variable | What it is |
+| --- | --- |
+| `CRM_URL` | The CRM's address, for example `https://crm.realvilla.es` (no trailing `/api`). |
+| `CRM_LEADS_SECRET` | The same value as `LEADS_WEBHOOK_SECRET` in the CRM. At least 24 characters. Keep it secret. |
+
+When either is missing, nothing is sent and the site behaves as before.
+
+What is sent (see `lib/crm.ts`):
+
+- **Contact form** → `contact` lead. From a property page it carries the property code and becomes a `property_enquiry`.
+- **Sell form** → `valuation` lead with the picked address, the municipality found in it, the map position and the two consent boxes with the exact wording shown.
+- **Mortgage form** → `mortgage` lead.
+- **Offer** → `offer` lead with the amount, conditions, deposit, ID number and the receipt and offer PDF files (PDF, JPG, PNG or WebP; other receipt types still go by email).
+- **Clicks** on WhatsApp, phone and email links → `/api/track/` → a CRM event, linked to the property when the page has one (`data-property-code`).
+
+Each request is signed with HMAC-SHA256 (`x-realvilla-signature: t=<ms>,v1=<base64url>`).
+A lead id is built from the submission itself, so sending the same form twice makes one lead.
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:

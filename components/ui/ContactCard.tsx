@@ -356,6 +356,13 @@ export default function ContactCard({
       propertyType: selectedPropertyType,
       latitude: coordinates?.lat,
       longitude: coordinates?.lng,
+      // Both boxes are required, so a sent form means both were ticked.
+      // The wording shown is kept with the lead in the CRM as proof of consent.
+      consent: {
+        privacy: true,
+        contact: true,
+        wording: { privacy: sellDict.legal.terms, contact: sellDict.legal.authorize }
+      },
       fax: honeypot, // Named neutrally to bait automated autofill bots
       ts: formStartTime,
       url: currentUrl,

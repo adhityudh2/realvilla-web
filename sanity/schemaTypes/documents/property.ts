@@ -21,6 +21,23 @@ export const property = defineType({
       hidden: true,
       group: 'general',
     }),
+    // Set by the REALVILLA CRM on listings it manages; not shown in Studio.
+    defineField({
+      name: 'crmId',
+      title: 'CRM id',
+      type: 'string',
+      readOnly: true,
+      hidden: true,
+      group: 'general',
+    }),
+    defineField({
+      name: 'crmSyncedAt',
+      title: 'Last sent from the CRM',
+      type: 'datetime',
+      readOnly: true,
+      hidden: true,
+      group: 'general',
+    }),
 
     // ═══════════════════════════════════════
     //  GENERAL

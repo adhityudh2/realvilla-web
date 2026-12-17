@@ -1,8 +1,52 @@
-import { NextResponse, userAgent } from 'next/server';
+import { NextResponse, after, userAgent } from 'next/server';
 import { Resend } from 'resend';
 import { client } from '@/sanity/lib/client';
 import { sanitizeSanityData } from '@/lib/sanitize';
 import { buildContactEmail, getContactStrings, isSpanishLocale } from '@/lib/contact-email';
+import { CrmLead, crmEnabled, crmLocale, leadId, municipalityFromAddress, sendLeadToCrm } from '@/lib/crm';
+import { TENERIFE_MUNICIPALITIES } from '@/lib/municipalities';
+
+const text = (v: unknown, max = 5000) => (typeof v === 'string' ? v.slice(0, max) : typeof v === 'number' ? String(v) : undefined);
+const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : typeof v === 'string' && v.trim() && Number.isFinite(Number(v)) ? Number(v) : undefined);
+
+type ConsentBody = { privacy?: unknown; contact?: unknown; marketing?: unknown; wording?: Record<string, unknown> };
+
+/** Builds the lead the CRM stores for a contact, property, valuation (sell) or mortgage form. */
+function crmLeadFromContact(body: Record<string, unknown>): CrmLead {
+  const { formType, name, email, phone, message, municipality, propertyType, propertyCode, ts, url, latitude, longitude, locale } = body;
+  const consent = body.consent && typeof body.consent === 'object' ? (body.consent as ConsentBody) : undefined;
+  const code = text(propertyCode, 40)?.trim();
+  const form = formType === 'sell' ? 'valuation' : formType === 'mortgage' ? 'mortgage' : code ? 'property_enquiry' : 'contact';
+  // On the sell form the "municipality" field holds the full address the visitor picked.
+  const address = form === 'valuation' ? text(municipality, 300) : undefined;
+  const wording = consent?.wording ?? {};
+  return {
+    // The same visitor sending the same form twice (for instance after an error) is one lead.
+    id: leadId('web', formType, ts, text(email, 200)?.toLowerCase(), text(phone, 50), text(name, 200), text(message), code, address),
+    form,
+    submittedAt: new Date().toISOString(),
+    locale: crmLocale(locale),
+    pageUrl: text(url, 500),
+    name: text(name, 200) ?? '',
+    email: text(email, 200),
+    phone: text(phone, 50),
+    message: text(message),
+    propertyCode: code,
+    municipality: address ? municipalityFromAddress(address, TENERIFE_MUNICIPALITIES) : text(municipality, 120),
+    propertyType: text(propertyType, 120),
+    address,
+    latitude: num(latitude),
+    longitude: num(longitude),
+    consent: consent
+      ? {
+          privacy: consent.privacy === true ? true : undefined,
+          contact: consent.contact === true ? true : undefined,
+          marketing: consent.marketing === true ? true : undefined,
+          wording: { privacy: text(wording.privacy, 2000), contact: text(wording.contact, 2000), marketing: text(wording.marketing, 2000) },
+        }
+      : undefined,
+  };
+}
 
 const resend = new Resend(process.env.RESEND_API_KEY);
 
@@ -55,6 +99,13 @@ export async function POST(request: Request) {
 
     if (!name) {
       return NextResponse.json({ error: strings.nameRequired }, { status: 400 });
+    }
+
+    // Send the lead to the CRM after the response, so the visitor never waits on it
+    // and a CRM problem can't stop the email. The CRM ignores a repeat of the same id.
+    if (crmEnabled() && (email || phone)) {
+      const lead = crmLeadFromContact(body);
+      after(() => sendLeadToCrm(lead).then(() => undefined));
     }
 
     const { subject, html: htmlContent } = buildContactEmail(

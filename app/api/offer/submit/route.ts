@@ -1,6 +1,8 @@
-import { NextResponse } from 'next/server';
+import { NextResponse, after } from 'next/server';
+import { createHash } from 'node:crypto';
 import { Resend } from 'resend';
 import { buildAdminEmail, buildBuyerEmail } from '@/lib/offer-email';
+import { CrmFile, crmEnabled, crmLocale, leadId, sendLeadToCrm } from '@/lib/crm';
 
 export async function POST(request: Request) {
   try {
@@ -116,6 +118,48 @@ export async function POST(request: Request) {
 
     // ── Read receipt file ────────────────────────────────────────────────
     const receiptBuffer = Buffer.from(await receiptFile.arrayBuffer());
+
+    // ── Send the offer to the CRM after the response (never blocks the emails) ──
+    if (crmEnabled()) {
+      const amount = Number(offer.offerPrice);
+      const deposit = Number(depositAmount);
+      const pdfName = `RealVilla-Offer-${propertyCode || (propertyId || 'property').substring(0, 8)}-${(personal.fullName || 'buyer').replace(/\s+/g, '-').substring(0, 20)}.pdf`;
+      // The CRM keeps PDF, JPG, PNG and WebP files. Another kind of receipt (such as an
+      // iPhone HEIC photo) still reaches the team by email, and the lead goes without it.
+      const crmTypes = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
+      const files: CrmFile[] = crmTypes.includes(receiptFile.type)
+        ? [{ field: 'receipt', fileName: receiptFile.name || 'receipt', contentType: receiptFile.type, data: receiptBuffer }]
+        : [];
+      if (pdfBase64) files.push({ field: 'offerPdf', fileName: pdfName, contentType: 'application/pdf', data: Buffer.from(pdfBase64, 'base64') });
+      const receiptHash = createHash('sha256').update(receiptBuffer).digest('hex');
+      const lead = {
+        // Same buyer, property, amount and receipt is the same offer, even if it is sent twice.
+        id: leadId('offer', propertyId, String(personal.email || '').toLowerCase(), amount, receiptHash),
+        form: 'offer' as const,
+        submittedAt,
+        locale: crmLocale(locale),
+        pageUrl: pageUrl || undefined,
+        name: String(personal.fullName || ''),
+        email: personal.email ? String(personal.email) : undefined,
+        phone: personal.phone ? String(personal.phone) : undefined,
+        propertyCode: propertyCode || undefined,
+        offer: Number.isFinite(amount) && amount > 0
+          ? {
+              amount,
+              conditions: offer.additionalConditions ? String(offer.additionalConditions).slice(0, 5000) : undefined,
+              depositAmount: Number.isFinite(deposit) && deposit >= 0 ? deposit : undefined,
+              idNumber: personal.idNumber ? String(personal.idNumber).slice(0, 40) : undefined,
+              address: personal.address ? String(personal.address).slice(0, 300) : undefined,
+              preferredLanguage: personal.preferredLanguage ? String(personal.preferredLanguage).slice(0, 20) : undefined,
+              reference: sessionId,
+              validUntil: validUntilISO,
+            }
+          : undefined,
+      };
+      if (lead.offer && (lead.email || lead.phone)) {
+        after(() => sendLeadToCrm(lead, files).then(() => undefined));
+      }
+    }
 
     // ── Send Admin Email (with PDF and receipt attached) ─────────────────
     const adminEmailPayload: any = {

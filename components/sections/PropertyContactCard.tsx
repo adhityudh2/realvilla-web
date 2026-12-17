@@ -158,6 +158,7 @@ export default function PropertyContactCard({
       email,
       phone: phone || '',
       message: message || `Inquiry about ${propertyTitle}`,
+      propertyCode: propertyCode || undefined,
       fax: honeypot,
       ts: formStartTime,
       url: currentUrl,

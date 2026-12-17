@@ -184,7 +184,7 @@ export default function PropertyDetails({
   };
 
   return (
-    <section className="property-details-section">
+    <section className="property-details-section" data-property-code={property.propertyCode || undefined}>
       <div className="property-details-container">
 
         <div className="details-left-col">
