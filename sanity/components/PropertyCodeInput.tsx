@@ -5,7 +5,7 @@ import { StringInputProps, useClient, useFormValue, set, unset } from 'sanity'
  * Property code input with format RV + 4 digits. E.g. RV0001, RV0002, ..., RV9999.
  *
  * - Editable text field: type a code manually (auto-uppercased).
- * - Leave empty on a new document to auto-generate the next available code
+ * - Leave empty on a new document to auto-generate the next code (never a reused one)
  *   (translations reuse the sibling document's code).
  * - "Regenerate" fills the next available code on demand.
  * - Async validation in the schema (property.ts) rejects duplicates.
@@ -44,9 +44,10 @@ export function PropertyCodeInput(props: StringInputProps) {
   }
 
   /**
-   * Generate the smallest unused property code.
-   * Fills gaps from deleted properties before generating a new highest number.
-   * E.g. if RV0001, RV0003 exist (RV0002 was deleted), returns RV0002.
+   * Generate the next property code: one above the highest code in use.
+   * Codes are never reused, so a deleted listing's code is not handed out again
+   * (the REALVILLA CRM issues codes the same way and keeps a record of every code).
+   * E.g. if RV0001 and RV0003 exist, returns RV0004.
    */
   const generateNextCode = useCallback(async (): Promise<string | null> => {
     const existingCodes: string[] = await client.fetch(
@@ -61,11 +62,7 @@ export function PropertyCodeInput(props: StringInputProps) {
       }
     }
 
-    // Find the smallest positive integer not already in use
-    let nextNum = 1
-    while (usedNums.has(nextNum)) {
-      nextNum++
-    }
+    const nextNum = usedNums.size ? Math.max(...usedNums) + 1 : 1
 
     if (nextNum > 9999) {
       setError('Maximum number of properties reached (RV9999).')
